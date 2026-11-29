@@ -485,3 +485,8 @@ $RECYCLE.BIN/
 qdrant_data/
 seq_data/
 docs/brochures/*.pdf
+
+# Python environment & generated ingestion artifacts
+.venv/
+__pycache__/
+docs/processed/
