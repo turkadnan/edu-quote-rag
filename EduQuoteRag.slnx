@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EduQuoteRag.Api/EduQuoteRag.Api.csproj" />
+    <Project Path="src/EduQuoteRag.Core/EduQuoteRag.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EduQuoteRag.Evals/EduQuoteRag.Evals.csproj" />
+  </Folder>
+</Solution>
