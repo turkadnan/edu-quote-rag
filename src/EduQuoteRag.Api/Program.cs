@@ -47,6 +47,7 @@ builder.Services.AddSingleton(_ => new QdrantClient(
     builder.Configuration.GetValue<int>("Qdrant:Port", 6334)));
 
 builder.Services.AddScoped<BrochureIngestionService>();
+builder.Services.AddScoped<QuoteRagService>();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -66,6 +67,18 @@ app.MapPost("/api/ingestion/run", async (BrochureIngestionService ingestionServi
     var jsonPath = Path.GetFullPath(Path.Combine(env.ContentRootPath, "..", "..", "docs", "processed", "brochure_pages.json"));
     var count = await ingestionService.IngestFromJsonAsync(jsonPath, ct);
     return Results.Ok(new { Message = "Broşürler başarıyla Qdrant'a indekslendi.", IndexedPages = count });
+});
+
+app.MapPost("/api/quotes/ask", async (
+    EduQuoteRag.Core.Models.QuoteQueryRequest request,
+    QuoteRagService ragService,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Question))
+        return Results.BadRequest(new { Error = "Soru alanı boş olamaz." });
+
+    var result = await ragService.AskAsync(request, ct);
+    return Results.Ok(result);
 });
 
 app.MapControllers();

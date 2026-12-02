@@ -28,7 +28,7 @@ for pdf_path in pdf_files:
     # Sayfa sayfa Markdown tablo çıkarımı (Citation için sayfa numarası korunur)
     page_chunks = pymupdf4llm.to_markdown(pdf_path, page_chunks=True)
     
-for idx, page in enumerate(page_chunks, start=1):
+    for idx, page in enumerate(page_chunks, start=1):
         text = page["text"].strip()
         if len(text) < 40:  # Boş veya kapak sayfalarını atla
             continue
