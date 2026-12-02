@@ -1,5 +1,8 @@
 using System.ClientModel;
+using EduQuoteRag.Core.Models;
 using EduQuoteRag.Core.Services;
+using EduQuoteRag.Core.Tools;
+using GenerativeAI.Microsoft;
 using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenTelemetry.Resources;
@@ -17,7 +20,7 @@ builder.Host.UseSerilog((context, configuration) =>
         .WriteTo.Console()
         .WriteTo.Seq(context.Configuration["Seq:ServerUrl"] ?? "http://localhost:5341"));
 
-// 2. OpenTelemetry Tracing (LLM ve Qdrant çağrılarının süresini izlemek için)
+// 2. OpenTelemetry Tracing
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("EduQuoteRag.Api"))
     .WithTracing(tracing => tracing
@@ -25,29 +28,37 @@ builder.Services.AddOpenTelemetry()
         .AddHttpClientInstrumentation()
         .AddSource("EduQuoteRag.*"));
 
-
 // 3. Gemini (OpenAI-Compatible Endpoint) Yapılandırması
 var apiKey = builder.Configuration["AiSettings:ApiKey"]
     ?? throw new InvalidOperationException("AiSettings:ApiKey bulunamadı!");
 var endpoint = new Uri(builder.Configuration["AiSettings:Endpoint"]
     ?? "https://generativelanguage.googleapis.com/v1beta/openai/");
-var chatModel = builder.Configuration["AiSettings:ChatModel"] ?? "gemini-2.5-flash";
-var embeddingModel = builder.Configuration["AiSettings:EmbeddingModel"] ?? "text-embedding-004";
+var chatModel = builder.Configuration["AiSettings:ChatModel"] ?? "gemini-3.5-flash-lite";
+var embeddingModel = builder.Configuration["AiSettings:EmbeddingModel"] ?? "gemini-embedding-001";
 
 var openAiClient = new OpenAIClient(
     new ApiKeyCredential(apiKey),
     new OpenAIClientOptions { Endpoint = endpoint });
 
-builder.Services.AddChatClient(openAiClient.GetChatClient(chatModel).AsIChatClient());
+// Old UseFunctionInvocation(): LLM tool çağrısı istediğinde C# metodunu otomatik çalıştırıp cevabı LLM'e geri besler
+// builder.Services.AddChatClient(openAiClient.GetChatClient(chatModel).AsIChatClient())
+//     .UseFunctionInvocation();
+
+    // OpenAI adaptörü yerine doğrudan Native Gemini IChatClient:
+builder.Services.AddChatClient(new GenerativeAIChatClient(apiKey, chatModel))
+    .UseFunctionInvocation();
+
 builder.Services.AddEmbeddingGenerator(openAiClient.GetEmbeddingClient(embeddingModel).AsIEmbeddingGenerator());
 
-// 2. Qdrant & Domain Servisleri
+// 4. Qdrant, Tools & Domain Servisleri
 builder.Services.AddSingleton(_ => new QdrantClient(
     builder.Configuration["Qdrant:Host"] ?? "localhost",
     builder.Configuration.GetValue<int>("Qdrant:Port", 6334)));
 
 builder.Services.AddScoped<BrochureIngestionService>();
 builder.Services.AddScoped<QuoteRagService>();
+builder.Services.AddScoped<QuotePricingTools>();
+builder.Services.AddScoped<QuoteAgentService>();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -61,7 +72,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// Ingestion Tetikleyici Endpoint
+// Qdrant Brochure Ingestion Endpoint
 app.MapPost("/api/ingestion/run", async (BrochureIngestionService ingestionService, IWebHostEnvironment env, CancellationToken ct) =>
 {
     var jsonPath = Path.GetFullPath(Path.Combine(env.ContentRootPath, "..", "..", "docs", "processed", "brochure_pages.json"));
@@ -70,7 +81,7 @@ app.MapPost("/api/ingestion/run", async (BrochureIngestionService ingestionServi
 });
 
 app.MapPost("/api/quotes/ask", async (
-    EduQuoteRag.Core.Models.QuoteQueryRequest request,
+    QuoteQueryRequest request,
     QuoteRagService ragService,
     CancellationToken ct) =>
 {
@@ -78,6 +89,19 @@ app.MapPost("/api/quotes/ask", async (
         return Results.BadRequest(new { Error = "Soru alanı boş olamaz." });
 
     var result = await ragService.AskAsync(request, ct);
+    return Results.Ok(result);
+});
+
+// Agentic Tool Calling Endpoint
+app.MapPost("/api/quotes/agent-ask", async (
+    QuoteQueryRequest request,
+    QuoteAgentService agentService,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Question))
+        return Results.BadRequest(new { Error = "Soru alanı boş olamaz." });
+
+    var result = await agentService.RunAgentAsync(request, ct);
     return Results.Ok(result);
 });
 
