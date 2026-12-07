@@ -8,6 +8,7 @@ using OpenAI;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Qdrant.Client;
+using Scalar.AspNetCore;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -65,11 +66,15 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+app.UseDefaultFiles(); // http://localhost:5292 adresinde otomatik wwwroot/index.html açar
+app.UseStaticFiles();
+
 app.UseSerilogRequestLogging();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.MapScalarApiReference(); // http://localhost:5292/scalar/v1 adresinde şık API dokümantasyonu
 }
 
 // Qdrant Brochure Ingestion Endpoint
